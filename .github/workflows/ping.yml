@@ -1,0 +1,11 @@
+name: connectivity-test
+on:
+  push:
+    paths:
+      - 'ping.txt'
+  workflow_dispatch:
+jobs:
+  hi:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "hello from actions"
