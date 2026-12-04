@@ -1,0 +1,11 @@
+name: macos-test
+on:
+  push:
+    paths:
+      - 'ping2.txt'
+  workflow_dispatch:
+jobs:
+  hi:
+    runs-on: macos-latest
+    steps:
+      - run: sw_vers && xcodebuild -version
