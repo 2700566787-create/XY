@@ -1,26 +1,33 @@
-name: Build IPA
+name: Build unsigned IPA
 
-# 单文件仓库：源码由 ci/setup.sh 生成，Actions 与 Codemagic 共用
+# 用法：把本目录推到 GitHub 仓库，Actions 会自动跑；
+# 也可以手动在 Actions 页面点 "Run workflow"。
+# 产物：Artifacts 里的 GameConsole-unsigned.ipa
+
 on:
   push:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Generate project
-        run: bash ci/setup.sh
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Build unsigned app
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build (unsigned)
         run: |
           set -o pipefail
-          xcodegen generate
           xcodebuild \
             -project GameConsole.xcodeproj \
             -scheme GameConsole \
@@ -33,20 +40,24 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             build
 
-      - name: Package IPA
+      - name: Verify .app product
         run: |
-          set -e
-          APP="build/Build/Products/Release-iphoneos/GameConsole.app"
-          test -d "$APP"
-          rm -rf Payload GameConsole.ipa
-          mkdir -p Payload
-          cp -R "$APP" Payload/
-          zip -qry GameConsole.ipa Payload
-          ls -lh GameConsole.ipa
+          APP_PATH="build/Build/Products/Release-iphoneos/GameConsole.app"
+          ls -la "$APP_PATH"
+          test -f "$APP_PATH/GameConsole" || { echo "未找到可执行文件"; exit 1; }
 
-      - name: Upload
+      - name: Package into IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/GameConsole.app"
+          rm -rf Payload GameConsole-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry GameConsole-unsigned.ipa Payload
+          ls -lh GameConsole-unsigned.ipa
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GameConsole-ipa
-          path: GameConsole.ipa
+          name: GameConsole-unsigned-ipa
+          path: GameConsole-unsigned.ipa
           retention-days: 30
