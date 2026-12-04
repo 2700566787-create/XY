@@ -1,8 +1,6 @@
 name: Build IPA
 
-# 单文件版：整个仓库只需要这一个文件，源码由工作流自动生成
-# 触发：push 后自动跑；也可以在 Actions 页面手动 Run workflow
-
+# 单文件仓库：源码由 ci/setup.sh 生成，Actions 与 Codemagic 共用
 on:
   push:
   workflow_dispatch:
@@ -13,96 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate project files
-        run: |
-          set -e
-          mkdir -p Sources
-
-          cat > project.yml <<'EOF'
-          name: GameConsole
-          options:
-            deploymentTarget:
-              iOS: "15.0"
-          targets:
-            GameConsole:
-              type: application
-              platform: iOS
-              sources: [Sources]
-              settings:
-                base:
-                  PRODUCT_NAME: GameConsole
-                  PRODUCT_BUNDLE_IDENTIFIER: com.sketch.gameconsole
-                  MARKETING_VERSION: "1.0.0"
-                  CURRENT_PROJECT_VERSION: "1"
-                  GENERATE_INFOPLIST_FILE: YES
-                  INFOPLIST_KEY_CFBundleDisplayName: 游戏优化控制台
-                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
-                  TARGETED_DEVICE_FAMILY: "1,2"
-                  CODE_SIGN_STYLE: Manual
-                  DEVELOPMENT_TEAM: ""
-          EOF
-
-          cat > Sources/App.swift <<'EOF'
-          import UIKit
-          import WebKit
-
-          final class WebVC: UIViewController, WKNavigationDelegate {
-              private var webView: WKWebView!
-              private let url = URL(string: "https://app-g848vol4lzpd.miaoda.online")!
-
-              override func viewDidLoad() {
-                  super.viewDidLoad()
-                  webView = WKWebView(frame: view.bounds)
-                  webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                  webView.allowsBackForwardNavigationGestures = true
-                  webView.navigationDelegate = self
-                  view.addSubview(webView)
-                  webView.load(URLRequest(url: url))
-              }
-
-              // 只让 miaoda.online 在 App 内打开，外链交给系统浏览器
-              func webView(_ webView: WKWebView,
-                           decidePolicyFor action: WKNavigationAction,
-                           decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-                  guard let target = action.request.url else {
-                      decisionHandler(.allow)
-                      return
-                  }
-                  if let host = target.host, host.hasSuffix("miaoda.online") {
-                      decisionHandler(.allow)
-                  } else if action.navigationType == .linkActivated {
-                      UIApplication.shared.open(target)
-                      decisionHandler(.cancel)
-                  } else {
-                      decisionHandler(.allow)
-                  }
-              }
-          }
-
-          @main
-          final class AppDelegate: UIResponder, UIApplicationDelegate {
-              var window: UIWindow?
-
-              func application(_ application: UIApplication,
-                               didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-                  let w = UIWindow(frame: UIScreen.main.bounds)
-                  w.rootViewController = WebVC()
-                  w.makeKeyAndVisible()
-                  window = w
-                  return true
-              }
-          }
-          EOF
+      - name: Generate project
+        run: bash ci/setup.sh
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Generate Xcode project
-        run: xcodegen generate
-
       - name: Build unsigned app
         run: |
           set -o pipefail
+          xcodegen generate
           xcodebuild \
             -project GameConsole.xcodeproj \
             -scheme GameConsole \
