@@ -1,0 +1,39 @@
+workflows:
+  ios-unsigned:
+    name: iOS Unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Generate project
+        script: bash ci/setup.sh
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Build unsigned app
+        script: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild \
+            -project GameConsole.xcodeproj \
+            -scheme GameConsole \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+      - name: Package IPA
+        script: |
+          set -e
+          APP="build/Build/Products/Release-iphoneos/GameConsole.app"
+          test -d "$APP"
+          rm -rf Payload GameConsole.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry GameConsole.ipa Payload
+          ls -lh GameConsole.ipa
+    artifacts:
+      - GameConsole.ipa
